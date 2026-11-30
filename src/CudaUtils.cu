@@ -471,7 +471,6 @@ void Stream::init(int priority) {
 #endif
 
     cudaEventCreateWithFlags(&ev, cudaEventDisableTiming);
-    cudaEventCreate(&ev, cudaEventDisableTiming);
 #else
     ptr_ = nullptr;
     ev = nullptr;
