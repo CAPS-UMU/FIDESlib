@@ -652,7 +652,9 @@ void LimbPartition::modup_ksk_moddown_mgpu(LimbPartition& c0,
 
     size_t digits_size = 6 * cc.dnum;
     void*** digits; //(s, cc.dnum * 5, device);
-    if (exec_old != map_exec.end()) {
+    // A cached graph owns its table; otherwise the table is allocated here and released at the end of this call.
+    const bool digits_cached = exec_old != map_exec.end();
+    if (digits_cached) {
         digits = exec_old->second.digits;
     } else {
         cudaMallocAsync(&digits, 6 * cc.dnum * sizeof(void**), s.ptr());
@@ -1874,7 +1876,14 @@ std::cout << c1.bufferLIMB << " " << c1.bufferGATHER << " " << c1.bufferDECOMPan
     auxLimbs2.s.wait(s);
     ksk_a.getS().wait(s);
     ksk_b.getS().wait(s);
-    // digits.free(s);
+    // Without graph capture the table above is allocated on every call and never cached: release it, as
+    // dotKSKfusedMGPU and fusedHoistRotate release theirs. Its readers are the two fusedDotKSK_2_ launches, one on s
+    // and one on cc.digitStream2[0][id], which s has waited on since, so the stream-ordered free follows both reads.
+    // Graph capture is left as it was: a table stored in the graph cache must outlive this call.
+    if (!GRAPH_CAPTURE && !digits_cached) {
+        cudaFreeAsync(digits, s.ptr());
+        CudaCheckErrorModNoSync;
+    }
     cudaEventDestroy(ev);
 }
 
